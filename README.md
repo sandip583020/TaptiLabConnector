@@ -68,8 +68,10 @@ matches the results to the bill as before.
 
 1. **HMS**: open **Lab Report Machine**, edit the analyzer, tick **Analyzer asks for orders** and
    choose **When no order is found**: *Run default tests* (Sysmex `Y`, the default) or *Do not run*
-   (Sysmex `X`, the tube is not aspirated). Every orderable test code must be mapped on the
-   machine's **Parameter mapping** (codes that are not mapped are never ordered).
+   (Sysmex `X`, the tube is not aspirated). A tube is ordered only when at least one of its
+   tests' parameters is mapped on the machine's **Parameter mapping**. Analyzers run whole
+   panels, so if any code of a panel (for example CBC) is mapped, every orderable code of that
+   panel is ordered, even the codes that are not mapped.
 2. **Analyzer**: on the Sysmex IPU enable **host query** (ask the host for orders) — the Sysmex
    engineer sets this in the host communication settings.
 3. The connector downloads the order list from HMS every minute (sample number and test codes
