@@ -9,6 +9,8 @@ internal sealed class MainForm : Form
     public MainForm(ConnectorPaths paths, ConnectorSettingsStore store)
     {
         Text = $"Tapti Lab Connector {ConnectorVersion.Current}";
+        // The Tapti logo embedded in the exe (ApplicationIcon) — title bar and taskbar.
+        Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(920, 680);
         MinimumSize = new Size(760, 560);

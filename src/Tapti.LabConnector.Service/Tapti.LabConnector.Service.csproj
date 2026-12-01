@@ -3,6 +3,7 @@
   <PropertyGroup>
     <RootNamespace>Tapti.LabConnector.Service</RootNamespace>
     <AssemblyName>Tapti.LabConnector.Service</AssemblyName>
+    <ApplicationIcon>..\..\assets\TaptiLabConnector.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

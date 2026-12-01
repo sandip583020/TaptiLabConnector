@@ -18,6 +18,11 @@
 
     <SummaryInformation Description="Tapti Lab Connector $(ProductVersion)" Manufacturer="Tapti Technology" />
 
+    <!-- Tapti logo: the Start-menu shortcut (advertised shortcuts show a blank page without it)
+         and Windows "Installed apps". -->
+    <Icon Id="TaptiLabConnectorIcon.exe" SourceFile="..\..\assets\TaptiLabConnector.ico" />
+    <Property Id="ARPPRODUCTICON" Value="TaptiLabConnectorIcon.exe" />
+
     <!-- An upgrade removes the old program files only; %ProgramData% (pairing, queued results) stays. -->
     <MajorUpgrade DowngradeErrorMessage="A newer version of Tapti Lab Connector is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
@@ -125,6 +130,7 @@
                     Name="Tapti Lab Connector Settings"
                     Description="Pair with HMS and see the status of the lab connector"
                     WorkingDirectory="INSTALLFOLDER"
+                    Icon="TaptiLabConnectorIcon.exe"
                     Advertise="yes" />
         </File>
         <RemoveFolder Id="RemoveMenuFolder" Directory="MenuFolder" On="uninstall" />

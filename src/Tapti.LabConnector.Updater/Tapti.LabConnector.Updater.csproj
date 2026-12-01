@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Tapti.LabConnector.Updater</RootNamespace>
     <AssemblyName>Tapti.LabConnector.Updater</AssemblyName>
+    <ApplicationIcon>..\..\assets\TaptiLabConnector.ico</ApplicationIcon>
     <AssemblyTitle>Tapti Lab Connector Updater</AssemblyTitle>
     <!--
       Code-signing certificate thumbprint(s) this updater accepts (';'-separated), compiled in. Set by
