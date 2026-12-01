@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <RootNamespace>Tapti.LabConnector.Settings</RootNamespace>
+    <AssemblyName>Tapti.LabConnector.Settings</AssemblyName>
+    <AssemblyTitle>Tapti Lab Connector Settings</AssemblyTitle>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tapti.LabConnector.Core\Tapti.LabConnector.Core.csproj" />
+    <ProjectReference Include="..\Tapti.LabConnector.Simulator\Tapti.LabConnector.Simulator.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\samples\*.astm" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tapti.LabConnector.Tests" />
+  </ItemGroup>
+
+</Project>

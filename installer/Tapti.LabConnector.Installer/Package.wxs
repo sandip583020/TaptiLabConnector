@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tapti Lab Connector MSI (WiX v5). Per-machine, Windows 10/11 x64.
+  Program files:  %ProgramFiles%\Tapti\LabConnector  (service, Settings app, sample messages)
+  Data:           %ProgramData%\Tapti\LabConnector   (settings, key, queue, logs) - kept on upgrade and uninstall
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:fw="http://wixtoolset.org/schemas/v4/wxs/firewall">
+
+  <!-- UpgradeCode is fixed forever: upgrades find the installed version by it. -->
+  <Package Name="Tapti Lab Connector"
+           Manufacturer="Tapti Technology"
+           Version="$(ProductVersion)"
+           UpgradeCode="7DD673F9-A95F-4D66-BED2-43B7EA811D1E"
+           Scope="perMachine"
+           Compressed="yes"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="Tapti Lab Connector $(ProductVersion)" Manufacturer="Tapti Technology" />
+
+    <!-- An upgrade removes the old program files only; %ProgramData% (pairing, queued results) stays. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Tapti Lab Connector is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- VersionNT 603 is what Windows 10 and 11 report to Windows Installer. -->
+    <Launch Condition="Installed OR (VersionNT64 AND VersionNT &gt;= 603)"
+            Message="Tapti Lab Connector needs 64-bit Windows 10 or Windows 11." />
+
+    <!--
+      Service recovery: restart after 1 min, 1 min, then 5 min (count resets daily), also when the
+      service stops with an error exit code (a failed worker), not only on a crash. Set with sc.exe
+      because WiX's ServiceConfig elements cannot give different delays or the error-exit flag.
+      Deferred, as SYSTEM, right after the service is installed; skipped on uninstall.
+    -->
+    <SetProperty Id="SetServiceFailureActions" Sequence="execute" Before="SetServiceFailureActions"
+                 Value="&quot;[System64Folder]sc.exe&quot; failure TaptiLabConnector reset= 86400 actions= restart/60000/restart/60000/restart/300000" />
+    <CustomAction Id="SetServiceFailureActions" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <SetProperty Id="SetServiceFailureFlag" Sequence="execute" Before="SetServiceFailureFlag"
+                 Value="&quot;[System64Folder]sc.exe&quot; failureflag TaptiLabConnector 1" />
+    <CustomAction Id="SetServiceFailureFlag" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="check" />
+
+    <!--
+      Auto-update: scheduled task "Tapti Lab Connector Updater" (SYSTEM, daily 03:00 and 10 minutes after
+      boot; definition in UpdaterTask.xml) runs the shipped updater. Created with schtasks after the files
+      are installed (/F replaces the task on upgrade); deleted on uninstall only, never during an upgrade.
+      Deferred, as SYSTEM.
+    -->
+    <SetProperty Id="CreateUpdaterTask" Sequence="execute" Before="CreateUpdaterTask"
+                 Value="&quot;[System64Folder]schtasks.exe&quot; /Create /TN &quot;Tapti Lab Connector Updater&quot; /XML &quot;[#UpdaterTaskXml]&quot; /F" />
+    <CustomAction Id="CreateUpdaterTask" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="check" />
+    <SetProperty Id="DeleteUpdaterTask" Sequence="execute" Before="DeleteUpdaterTask"
+                 Value="&quot;[System64Folder]schtasks.exe&quot; /Delete /TN &quot;Tapti Lab Connector Updater&quot; /F" />
+    <CustomAction Id="DeleteUpdaterTask" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
+    <InstallExecuteSequence>
+      <Custom Action="SetServiceFailureActions" After="InstallServices" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="SetServiceFailureFlag" After="InstallServices" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="CreateUpdaterTask" After="InstallFiles" Condition="NOT (REMOVE~=&quot;ALL&quot;)" />
+      <Custom Action="DeleteUpdaterTask" Before="RemoveFiles" Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <!--
+      The install folder is fixed: the updater's scheduled task (UpdaterTask.xml) runs
+      %ProgramFiles%\Tapti\LabConnector\Tapti.LabConnector.Updater.exe, and the data-folder ACL and support
+      docs assume it. INSTALLFOLDER=... on the msiexec command line is overridden here.
+    -->
+    <SetDirectory Id="INSTALLFOLDER" Value="[ProgramFiles64Folder]Tapti\LabConnector\" Sequence="both" />
+
+    <Property Id="ARPCONTACT" Value="Tapti Technology support" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="ProgramTapti" Name="Tapti">
+        <Directory Id="INSTALLFOLDER" Name="LabConnector">
+          <Directory Id="SamplesFolder" Name="samples" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DataTapti" Name="Tapti">
+        <Directory Id="DATAFOLDER" Name="LabConnector" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MenuFolder" Name="Tapti Lab Connector" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Tapti Lab Connector" Level="1">
+
+      <!-- The Windows service, its account, recovery and firewall rule. -->
+      <Component Id="ServiceComponent" Directory="INSTALLFOLDER">
+        <File Id="ServiceExe" Source="$(PublishRoot)\Service\Tapti.LabConnector.Service.exe" KeyPath="yes" />
+
+        <ServiceInstall Id="ConnectorService"
+                        Name="TaptiLabConnector"
+                        DisplayName="Tapti Lab Connector"
+                        Description="Receives results from laboratory analyzers and sends them securely to HMS."
+                        Type="ownProcess"
+                        Start="auto"
+                        ErrorControl="normal"
+                        Account="NT SERVICE\TaptiLabConnector"
+                        Vital="yes" />
+        <ServiceControl Id="ConnectorServiceControl" Name="TaptiLabConnector" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+
+        <!-- Inbound only to this program, only from the local subnet (the analyzers). -->
+        <fw:FirewallException Id="ConnectorFirewall"
+                              Name="Tapti Lab Connector"
+                              Description="Analyzers on the lab network send results to the Tapti Lab Connector service."
+                              Program="[#ServiceExe]"
+                              Scope="localSubnet"
+                              Profile="all" />
+      </Component>
+
+      <!-- The Settings app and its Start-menu shortcut (per-machine, keyed on the program file). -->
+      <Component Id="SettingsComponent" Directory="INSTALLFOLDER">
+        <File Id="SettingsExe" Source="$(PublishRoot)\Settings\Tapti.LabConnector.Settings.exe" KeyPath="yes">
+          <Shortcut Id="SettingsShortcut"
+                    Directory="MenuFolder"
+                    Name="Tapti Lab Connector Settings"
+                    Description="Pair with HMS and see the status of the lab connector"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Advertise="yes" />
+        </File>
+        <RemoveFolder Id="RemoveMenuFolder" Directory="MenuFolder" On="uninstall" />
+      </Component>
+
+      <!-- The auto-updater (run by the scheduled task as SYSTEM) and the task definition schtasks reads. -->
+      <Component Id="UpdaterComponent" Directory="INSTALLFOLDER">
+        <File Id="UpdaterExe" Source="$(PublishRoot)\Updater\Tapti.LabConnector.Updater.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="UpdaterTaskComponent" Directory="INSTALLFOLDER">
+        <File Id="UpdaterTaskXml" Source="$(sys.SOURCEFILEDIR)UpdaterTask.xml" KeyPath="yes" />
+      </Component>
+
+      <!-- Sample analyzer messages for the Settings app's Test message tab. -->
+      <Component Id="SampleCbcComponent" Directory="SamplesFolder">
+        <File Id="SampleCbc" Source="$(SamplesRoot)\xn550-cbc.astm" />
+      </Component>
+      <Component Id="SampleRerunComponent" Directory="SamplesFolder">
+        <File Id="SampleRerun" Source="$(SamplesRoot)\xn550-rerun.astm" />
+      </Component>
+      <Component Id="SampleQcComponent" Directory="SamplesFolder">
+        <File Id="SampleQc" Source="$(SamplesRoot)\xn550-qc.astm" />
+      </Component>
+      <Component Id="SampleErrorValuesComponent" Directory="SamplesFolder">
+        <File Id="SampleErrorValues" Source="$(SamplesRoot)\xn550-error-values.astm" />
+      </Component>
+      <Component Id="SampleBarcodeErrComponent" Directory="SamplesFolder">
+        <File Id="SampleBarcodeErr" Source="$(SamplesRoot)\xn550-barcode-err.astm" />
+      </Component>
+
+      <!--
+        Data folder: protected ACL (nothing inherited from ProgramData, where every user can read).
+        SYSTEM and Administrators full control; NT SERVICE\TaptiLabConnector modify (0x1301bf).
+        The service account is written as its SID, so no account lookup is needed during install.
+        Must match Core ConnectorFolderAcl (checked by InstallerDefinitionTests).
+        Permanent: pairing and queued results survive upgrade and uninstall.
+      -->
+      <Component Id="DataFolderComponent" Directory="DATAFOLDER" Permanent="yes" Guid="6C0E1B7E-3F7A-4C55-9E1D-2B8A4F6D9C31">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;S-1-5-80-2471330106-1271765862-168437607-1982932088-398600023)" />
+        </CreateFolder>
+      </Component>
+
+    </Feature>
+  </Package>
+</Wix>

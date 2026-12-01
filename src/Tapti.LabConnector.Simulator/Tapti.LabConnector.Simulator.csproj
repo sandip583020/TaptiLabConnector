@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Tapti.LabConnector.Simulator</RootNamespace>
+    <AssemblyName>Tapti.LabConnector.Simulator</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tapti.LabConnector.Core\Tapti.LabConnector.Core.csproj" />
+  </ItemGroup>
+
+</Project>

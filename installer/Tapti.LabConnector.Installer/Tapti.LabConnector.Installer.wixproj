@@ -1,0 +1,23 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <PropertyGroup>
+    <OutputName>TaptiLabConnector-Setup-$(Version)</OutputName>
+    <OutputPath>$(MSBuildThisFileDirectory)..\..\artifacts\</OutputPath>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <!-- Produced by build.ps1 (dotnet publish, self-contained single file). -->
+    <PublishRoot>$(MSBuildThisFileDirectory)..\..\artifacts\publish</PublishRoot>
+    <SamplesRoot>$(MSBuildThisFileDirectory)..\..\samples</SamplesRoot>
+    <DefineConstants>ProductVersion=$(Version);PublishRoot=$(PublishRoot);SamplesRoot=$(SamplesRoot)</DefineConstants>
+    <!-- Not a .NET project: the shared C# settings from Directory.Build.props do not apply. -->
+    <TargetFramework></TargetFramework>
+    <Nullable></Nullable>
+    <ImplicitUsings></ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" />
+    <PackageReference Include="WixToolset.Firewall.wixext" />
+  </ItemGroup>
+
+</Project>
