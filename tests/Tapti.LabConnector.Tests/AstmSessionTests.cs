@@ -258,6 +258,26 @@ public sealed class AstmSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task Session_NonAstmData_OneWarningWithoutTheBytes_ProblemOnState()
+    {
+        var sink = new RecordingSink();
+        var run = NewSession(sink).RunAsync(_stream, "192.168.1.20", _cts.Token);
+        var text = System.Text.Encoding.ASCII.GetBytes("D1U" + new string('7', 120) + "PATIENTNAME");
+
+        _stream.Feed(text);
+        await NetTestHelpers.WaitUntilAsync(() => _state.Snapshot(DateTime.Now).LastProblem is not null, "the problem is recorded");
+        _stream.Feed(text);
+        await SendExpect([AstmControl.ENQ], AstmControl.ACK); // the line still works for real ASTM afterwards
+        await FinishAsync(run);
+
+        var expected = string.Format(System.Globalization.CultureInfo.InvariantCulture, AstmSession.NonAstmProblemFormat, "XN-550");
+        _state.Snapshot(DateTime.Now).LastProblem.Should().Be(expected);
+        _logger.Messages(LogLevel.Warning).Where(m => m.Contains("not ASTM")).Should().ContainSingle().Which.Should().Be(expected);
+        _logger.Entries.Should().NotContain(e => e.Message.Contains("PATIENTNAME"), "received bytes may hold patient data");
+        sink.Stored.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Session_LanLink_ConnectedImmediately()
     {
         var run = NewSession(new RecordingSink()).RunAsync(_stream, "192.168.1.20", _cts.Token);

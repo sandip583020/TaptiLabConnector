@@ -63,4 +63,13 @@ public sealed record MachineStatus
 
     /// <summary>Messages received today that could not be kept (e.g. larger than the HMS limit); see the connector log.</summary>
     public int DiscardedToday { get; init; }
+
+    /// <summary>Last address the LAN listener refused (not the allowed IP); null when none since the machine started.</summary>
+    public string? RefusedPeerIP { get; init; }
+
+    /// <summary>Local time of the last refused connection (see <see cref="RefusedPeerIP"/>).</summary>
+    public DateTime? RefusedAt { get; init; }
+
+    /// <summary>A setup problem seen on the analyzer's link (e.g. not ASTM); null when none. No patient data.</summary>
+    public string? LastProblem { get; init; }
 }

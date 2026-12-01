@@ -1,7 +1,9 @@
+using System.Net;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tapti.LabConnector.Core;
 using Tapti.LabConnector.Core.Cloud;
+using Tapti.LabConnector.Core.Network;
 using Tapti.LabConnector.Core.Storage;
 using Tapti.LabConnector.Service.Hosting;
 
@@ -25,6 +27,9 @@ public sealed class HeartbeatWorker : BackgroundService
     private readonly TimeProvider _time;
     private string? _lastLoggedFailure;
     private bool _updateWarningLogged;
+
+    /// <summary>Reads this PC's LAN addresses given the analyzers' addresses (subnet preference). Settable for tests.</summary>
+    internal Func<IEnumerable<IPAddress>, List<string>> ReadLocalIPs { get; init; } = LocalAddresses.Current;
 
     public HeartbeatWorker(
         ILabCloudApi api,
@@ -84,14 +89,16 @@ public sealed class HeartbeatWorker : BackgroundService
         }
 
         var localNow = _time.GetLocalNow().DateTime;
-        var machines = _registry.Snapshot(localNow)
-            .Select(m => new MachineHeartbeat(m.Id, m.IsConnected, m.LastMessageAt))
+        var snapshot = _registry.Snapshot(localNow);
+        var machines = snapshot
+            .Select(m => new MachineHeartbeat(m.Id, m.IsConnected, m.LastMessageAt, m.RefusedPeerIP, m.RefusedAt, m.LastProblem))
             .ToList();
         var request = new HeartbeatRequest(
             ConnectorVersion.Current,
             await _outbox.CountPendingAsync(ct).ConfigureAwait(false),
             _runtime.LastError,
-            machines);
+            machines,
+            ReadLocalIPs(AnalyzerAddresses(snapshot)));
 
         var result = await _api.HeartbeatAsync(request, ct).ConfigureAwait(false);
         switch (result.Kind)
@@ -132,6 +139,22 @@ public sealed class HeartbeatWorker : BackgroundService
         }
 
         return Interval;
+    }
+
+    /// <summary>Every analyzer address known: configured allowed IPs, connected peers and refused peers.</summary>
+    private List<IPAddress> AnalyzerAddresses(IReadOnlyList<MachineStatus> snapshot)
+    {
+        var texts = (_config.Current?.Machines ?? new List<MachineConfig>()).Select(m => m.AllowedPeerIP)
+            .Concat(snapshot.SelectMany(m => new[] { m.PeerIP, m.RefusedPeerIP }));
+        var addresses = new List<IPAddress>();
+        foreach (var text in texts)
+        {
+            if (!string.IsNullOrWhiteSpace(text) && IPAddress.TryParse(text, out var address))
+            {
+                addresses.Add(address);
+            }
+        }
+        return addresses;
     }
 
     private void WarnIfOutdated(string? minimumVersion)

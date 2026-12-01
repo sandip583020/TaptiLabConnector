@@ -108,7 +108,7 @@ public static class CaptureMachineRows
                 ports[port] = name;
                 if (Blank(row.AllowedPeerIP) is not { } ip)
                 {
-                    errors.Add($"{name}: enter the analyzer PC's IP address — without it any computer on the network could send results");
+                    errors.Add($"{name}: enter the analyzer's IP address — without it any computer on the network could send results");
                 }
                 else if (!IPAddress.TryParse(ip, out var parsed) || parsed.AddressFamily != AddressFamily.InterNetwork || parsed.ToString() != ip)
                 {

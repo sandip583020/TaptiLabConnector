@@ -10,7 +10,8 @@ public sealed record MachineRowView(
     string ConnectedText,
     string PeerIP,
     string LastMessageText,
-    string TodayText);
+    string TodayText,
+    string? ProblemText = null);
 
 /// <summary>The Status tab's texts, from <c>status.json</c> (written by the service every 10 s).</summary>
 public sealed record StatusView(
@@ -57,7 +58,8 @@ public sealed record StatusView(
                 m.IsConnected ? "Connected" : m.IsLinkOpen ? "Port open, waiting for analyzer" : "Not connected",
                 string.IsNullOrWhiteSpace(m.PeerIP) ? Dash : m.PeerIP,
                 m.LastMessageAt is { } at ? Time(at, now) : Dash,
-                m.MessagesToday.ToString(CultureInfo.InvariantCulture))).ToList());
+                m.MessagesToday.ToString(CultureInfo.InvariantCulture),
+                string.IsNullOrWhiteSpace(m.LastProblem) ? null : m.LastProblem)).ToList());
     }
 
     private static string DescribeMode(ConnectorStatus status) => status.Mode switch

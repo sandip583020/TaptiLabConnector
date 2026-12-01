@@ -102,6 +102,18 @@ public sealed class StatusViewTests
     }
 
     [Fact]
+    public void View_MachineProblemShown()
+    {
+        var status = Status() with
+        {
+            Machines = [new MachineStatus { Id = Guid.NewGuid(), Name = "XN-550", ConnectionText = "LAN port 5000", IsConnected = true, LastProblem = "XN-550 sent data that is not ASTM" }],
+        };
+
+        StatusView.From(status, Now).Machines.Single().ProblemText.Should().Be("XN-550 sent data that is not ASTM");
+        StatusView.From(Status() with { Machines = [new MachineStatus { Name = "XN-550" }] }, Now).Machines.Single().ProblemText.Should().BeNull();
+    }
+
+    [Fact]
     public void View_SerialPortOpenNoAnalyzerYet()
     {
         var status = Status() with

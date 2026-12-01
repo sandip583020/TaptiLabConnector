@@ -137,6 +137,7 @@ public sealed class AstmSession
                         _logger.LogInformation("Analyzer {Machine} is sending on {Peer}", _machineName, peer);
                     }
                     await ExecuteAsync(connection, connection.Receiver.OnBytes(connection.Buffer.AsSpan(0, count), UtcNow()), ct).ConfigureAwait(false);
+                    ReportNonAstm(connection);
                 }
                 else if (!ct.IsCancellationRequested)
                 {
@@ -225,6 +226,10 @@ public sealed class AstmSession
                 }
 
                 case ReceiverAction.SendByte send:
+                    if (send.Value == AstmControl.NAK && connection.Receiver.TakeLastRefusal() is { } refusal)
+                    {
+                        _logger.LogWarning("Analyzer {Machine}: a frame was refused ({Reason}); the analyzer will resend it", _machineName, refusal);
+                    }
                     await WriteByteAsync(connection.Stream, send.Value, ct).ConfigureAwait(false);
                     break;
 
@@ -355,8 +360,30 @@ public sealed class AstmSession
             if (result.Unconsumed.Length > 0)
             {
                 await ExecuteAsync(connection, connection.Receiver.OnBytes(result.Unconsumed, UtcNow()), ct).ConfigureAwait(false);
+                ReportNonAstm(connection);
             }
         }
+    }
+
+    /// <summary>
+    /// Text shown in the log, the Status tab and HMS when the analyzer sends a non-ASTM format.
+    /// <c>{0}</c> = machine name.
+    /// </summary>
+    public const string NonAstmProblemFormat = "{0} sent data that is not ASTM — set the analyzer's host output format to ASTM (Sysmex: XN-L series ASTM1381-02/ASTM1894-97)";
+
+    /// <summary>
+    /// Once per connection: the receiver saw a meaningful amount of non-ASTM text while idle. The bytes
+    /// are never logged (they may hold patient data).
+    /// </summary>
+    private void ReportNonAstm(Connection connection)
+    {
+        if (!connection.Receiver.TakeNonAstmDetected())
+        {
+            return;
+        }
+        var problem = string.Format(System.Globalization.CultureInfo.InvariantCulture, NonAstmProblemFormat, _machineName);
+        _state.RecordProblem(problem);
+        _logger.LogWarning("{Problem}", problem);
     }
 
     /// <summary>

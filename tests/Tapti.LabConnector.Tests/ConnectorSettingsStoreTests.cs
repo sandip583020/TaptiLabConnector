@@ -137,7 +137,7 @@ public sealed class ConnectorSettingsStoreTests : IDisposable
         { new CaptureMachine { Name = "XN", ConnectionType = "Lan", ListenPort = null }, "port" },
         { new CaptureMachine { Name = "XN", ConnectionType = "Lan", ListenPort = 80 }, "port" },
         { new CaptureMachine { Name = "XN", ConnectionType = "Lan", ListenPort = 70000 }, "port" },
-        { new CaptureMachine { Name = "XN", ConnectionType = "Lan", ListenPort = 5000 }, "analyzer PC's IP address" },
+        { new CaptureMachine { Name = "XN", ConnectionType = "Lan", ListenPort = 5000 }, "analyzer's IP address" },
         { new CaptureMachine { Name = "XN", ConnectionType = "Lan", ListenPort = 5000, AllowedPeerIP = "192.168.1" }, "IPv4" },
         { new CaptureMachine { Name = "XN", ConnectionType = "Lan", ListenPort = 5000, AllowedPeerIP = "fe80::1" }, "IPv4" },
         { new CaptureMachine { Name = "XN", ConnectionType = "Serial", ComPort = "/dev/tty0", BaudRate = 9600 }, "COM" },

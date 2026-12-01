@@ -61,7 +61,7 @@ public sealed class PairingInputTests
     public void PairOutcome_Texts()
     {
         PairOutcomeText.For(new CloudCallResult<PairResult>(CloudCallKind.Ok, new PairResult(Guid.NewGuid(), "Lab PC 1", "lck_x", "WaitingForApproval"), null), "https://api.example.com")
-            .Should().Be("Paired as Lab PC 1. Ask the HMS admin to approve this connector.");
+            .Should().Be("Paired as Lab PC 1. Ask the HMS admin to approve it in Lab Machine Connector; the Status tab shows when it is connected.");
         PairOutcomeText.For(new CloudCallResult<PairResult>(CloudCallKind.BadRequest, null, "The pairing code is wrong or has expired."), "https://api.example.com")
             .Should().Be("The pairing code is wrong or has expired.");
         PairOutcomeText.For(new CloudCallResult<PairResult>(CloudCallKind.Network, null, "Cannot reach api.example.com: ..."), "https://api.example.com")

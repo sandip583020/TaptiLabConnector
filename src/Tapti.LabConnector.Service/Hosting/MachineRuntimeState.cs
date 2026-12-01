@@ -18,6 +18,9 @@ public sealed class MachineRuntimeState
     private int _countForDate;
     private DateOnly _discardDate;
     private int _discardedForDate;
+    private string? _refusedPeerIp;
+    private DateTime? _refusedAt;
+    private string? _lastProblem;
 
     public MachineRuntimeState(Guid id, string name, string connectionText)
     {
@@ -89,6 +92,7 @@ public sealed class MachineRuntimeState
             }
             _countForDate++;
             _lastMessageAt = localNow;
+            _lastProblem = null; // a stored message proves the link and format work
         }
     }
 
@@ -107,6 +111,33 @@ public sealed class MachineRuntimeState
         }
     }
 
+    /// <summary>
+    /// The LAN listener refused a connection from <paramref name="peer"/> (not the allowed IP). Kept so
+    /// HMS can offer that address as the analyzer's IP; recorded on every refusal, latest wins.
+    /// </summary>
+    public void RecordRefusedPeer(string peer, DateTime localNow)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(peer);
+        lock (_gate)
+        {
+            _refusedPeerIp = peer;
+            _refusedAt = localNow;
+        }
+    }
+
+    /// <summary>
+    /// A setup problem the analyzer's own traffic revealed (e.g. it sends a non-ASTM format), for the
+    /// Status tab and HMS. Plain text without patient data; cleared by the next stored message.
+    /// </summary>
+    public void RecordProblem(string problem)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(problem);
+        lock (_gate)
+        {
+            _lastProblem = problem;
+        }
+    }
+
     public MachineStatus Snapshot(DateTime localNow)
     {
         lock (_gate)
@@ -122,6 +153,9 @@ public sealed class MachineRuntimeState
                 LastMessageAt = _lastMessageAt,
                 MessagesToday = DateOnly.FromDateTime(localNow) == _countDate ? _countForDate : 0,
                 DiscardedToday = DateOnly.FromDateTime(localNow) == _discardDate ? _discardedForDate : 0,
+                RefusedPeerIP = _refusedPeerIp,
+                RefusedAt = _refusedAt,
+                LastProblem = _lastProblem,
             };
         }
     }

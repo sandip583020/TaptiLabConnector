@@ -33,6 +33,16 @@ public class CloudContractsJsonTests
             .And.Contain("\"lastMessageAt\":\"2026-11-30T23:59:59\"")
             .And.Contain("\"lastMessageAt\":null");
 
+        var refused = JsonSerializer.Serialize(
+            new MachineHeartbeat(machineId, false, null, "192.168.0.128", new DateTime(2026, 11, 30, 4, 30, 0, DateTimeKind.Unspecified)),
+            CloudContracts.CloudJson);
+        refused.Should().Contain("\"refusedPeerIP\":\"192.168.0.128\"").And.Contain("\"refusedAt\":\"2026-11-30T04:30:00\"");
+
+        var withProblem = JsonSerializer.Serialize(new MachineHeartbeat(machineId, true, null, LastProblem: "not ASTM"), CloudContracts.CloudJson);
+        withProblem.Should().Contain("\"lastProblem\":\"not ASTM\"");
+        var withIps = JsonSerializer.Serialize(new HeartbeatRequest("1.0.4", 0, null, new List<MachineHeartbeat>(), new List<string> { "192.168.0.5" }), CloudContracts.CloudJson);
+        withIps.Should().Contain("\"localIPs\":[\"192.168.0.5\"]");
+
         var pair = JsonSerializer.Serialize(new PairRequest("ABCD1234", "LAB-PC", "Windows 11", "1.0.0"), CloudContracts.CloudJson);
         pair.Should().Be("{\"pairingCode\":\"ABCD1234\",\"hostName\":\"LAB-PC\",\"osVersion\":\"Windows 11\",\"connectorVersion\":\"1.0.0\"}");
     }

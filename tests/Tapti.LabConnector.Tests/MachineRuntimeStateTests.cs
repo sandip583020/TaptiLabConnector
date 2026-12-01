@@ -35,4 +35,32 @@ public sealed class MachineRuntimeStateTests
         state.MarkDisconnected(second);
         state.Snapshot(Today).IsConnected.Should().BeFalse();
     }
+
+    [Fact]
+    public void State_RefusedPeer_LatestRefusalKept()
+    {
+        var state = new MachineRuntimeState(Guid.NewGuid(), "XN-550", "LAN port 5000 (only 192.168.0.10)");
+        state.Snapshot(Today).RefusedPeerIP.Should().BeNull();
+        state.Snapshot(Today).RefusedAt.Should().BeNull();
+
+        state.RecordRefusedPeer("192.168.0.127", Today);
+        state.RecordRefusedPeer("192.168.0.128", Today.AddMinutes(1));
+
+        var snapshot = state.Snapshot(Today.AddMinutes(2));
+        snapshot.RefusedPeerIP.Should().Be("192.168.0.128");
+        snapshot.RefusedAt.Should().Be(Today.AddMinutes(1));
+    }
+
+    [Fact]
+    public void State_Problem_KeptUntilNextStoredMessage()
+    {
+        var state = new MachineRuntimeState(Guid.NewGuid(), "XN-550", "LAN port 5000");
+        state.Snapshot(Today).LastProblem.Should().BeNull();
+
+        state.RecordProblem("XN-550 sent data that is not ASTM");
+        state.Snapshot(Today).LastProblem.Should().Be("XN-550 sent data that is not ASTM");
+
+        state.RecordMessage(Today);
+        state.Snapshot(Today).LastProblem.Should().BeNull("a stored message proves the format is right");
+    }
 }

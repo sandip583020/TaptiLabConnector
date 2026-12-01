@@ -62,8 +62,10 @@ internal sealed class StatusTab : UserControl
         _machines.Columns.Add("Peer", "Analyzer IP");
         _machines.Columns.Add("Last", "Last message");
         _machines.Columns.Add("Today", "Today");
+        _machines.Columns.Add("Problem", "Problem");
         _machines.Columns["Dot"]!.FillWeight = 12;
         _machines.Columns["Today"]!.FillWeight = 40;
+        _machines.Columns["Problem"]!.FillWeight = 200;
 
         var machinesGroup = new GroupBox { Text = "Machines", Dock = DockStyle.Fill, Padding = new Padding(8) };
         machinesGroup.Controls.Add(_machines);
@@ -111,8 +113,10 @@ internal sealed class StatusTab : UserControl
         _machines.Rows.Clear();
         foreach (var machine in view.Machines)
         {
-            var index = _machines.Rows.Add("●", machine.Name, machine.ConnectionText, machine.ConnectedText, machine.PeerIP, machine.LastMessageText, machine.TodayText);
-            _machines.Rows[index].Cells[0].Style.ForeColor = machine.IsConnected ? Ui.OkColor : Ui.MutedColor;
+            var index = _machines.Rows.Add("●", machine.Name, machine.ConnectionText, machine.ConnectedText, machine.PeerIP, machine.LastMessageText, machine.TodayText, machine.ProblemText ?? "—");
+            _machines.Rows[index].Cells[0].Style.ForeColor = machine.ProblemText is not null ? Ui.ErrorColor : machine.IsConnected ? Ui.OkColor : Ui.MutedColor;
+            _machines.Rows[index].Cells["Problem"].Style.ForeColor = machine.ProblemText is null ? Ui.MutedColor : Ui.ErrorColor;
+            _machines.Rows[index].Cells["Problem"].ToolTipText = machine.ProblemText ?? string.Empty;
         }
     }
 

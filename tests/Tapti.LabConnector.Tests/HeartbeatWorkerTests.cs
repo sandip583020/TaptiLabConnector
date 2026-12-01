@@ -57,6 +57,45 @@ public sealed class HeartbeatWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Heartbeat_CarriesLastRefusedPeer()
+    {
+        var machine = new MachineRuntimeState(Guid.NewGuid(), "XN-550", "LAN port 5000 (only 192.168.0.10)");
+        var refusedAt = new DateTime(2026, 11, 30, 4, 30, 0);
+        machine.RecordRefusedPeer("192.168.0.128", refusedAt);
+        _registry.Register(machine);
+
+        await _worker.RunOnceAsync(CancellationToken.None);
+
+        _api.HeartbeatCalls.Single().Machines.Should().ContainSingle()
+            .Which.Should().Be(new MachineHeartbeat(machine.Id, false, null, "192.168.0.128", refusedAt));
+    }
+
+    [Fact]
+    public async Task Heartbeat_CarriesLocalIPsAndMachineProblem()
+    {
+        var machine = new MachineRuntimeState(Guid.NewGuid(), "XN-550", "LAN port 5000");
+        machine.RecordProblem("XN-550 sent data that is not ASTM");
+        machine.RecordRefusedPeer("192.168.0.128", new DateTime(2026, 11, 30, 4, 30, 0));
+        _registry.Register(machine);
+        List<System.Net.IPAddress>? analyzers = null;
+        var worker = new HeartbeatWorker(_api, _outbox, _runtime, _registry, _config, _configSync, _logger, _time)
+        {
+            ReadLocalIPs = peers =>
+            {
+                analyzers = peers.ToList();
+                return new List<string> { "192.168.0.5", "10.8.0.2" };
+            },
+        };
+
+        await worker.RunOnceAsync(CancellationToken.None);
+
+        var request = _api.HeartbeatCalls.Single();
+        request.LocalIPs.Should().Equal("192.168.0.5", "10.8.0.2");
+        request.Machines.Single().LastProblem.Should().Be("XN-550 sent data that is not ASTM");
+        analyzers.Should().ContainSingle().Which.ToString().Should().Be("192.168.0.128", "the refused analyzer's subnet is preferred");
+    }
+
+    [Fact]
     public async Task Heartbeat_NewConfigVersion_TriggersConfigRefresh()
     {
         _config.Update(Config("100"));

@@ -192,6 +192,30 @@ public sealed class TcpServerTransportTests : IDisposable
         await run.WaitAsync(NetTestHelpers.Generous);
     }
 
+    [Fact]
+    public async Task Tcp_RefusedPeer_RaisesPeerRefusedEveryTime()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Now);
+        var transport = new TcpServerTransport(0, "10.255.255.1", _logger, IPAddress.Loopback, time);
+        var refused = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        transport.PeerRefused += refused.Enqueue;
+        var run = transport.RunAsync((_, _, _) => Task.CompletedTask, _cts.Token);
+        var port = await transport.Listening.WaitAsync(NetTestHelpers.Generous);
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, port);
+            (await NetTestHelpers.ReadByteOrClosedAsync(client.GetStream())).Should().Be(-1);
+        }
+
+        refused.Should().Equal(new[] { "127.0.0.1", "127.0.0.1" }, "the throttled log warning must not throttle the hint");
+        _logger.Messages(LogLevel.Warning).Should().ContainSingle(m => m.StartsWith("Refused connection from 127.0.0.1", StringComparison.Ordinal));
+
+        _cts.Cancel();
+        await run.WaitAsync(NetTestHelpers.Generous);
+    }
+
     [Theory]
     [InlineData(1, 1)]
     [InlineData(2, 2)]

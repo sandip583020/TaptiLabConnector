@@ -1,3 +1,4 @@
+using System.Text;
 using Tapti.LabConnector.Core.Astm;
 using static Tapti.LabConnector.Tests.AstmTestFrames;
 
@@ -400,17 +401,67 @@ public class AstmReceiverTests
     }
 
     [Fact]
-    public void Receiver_FrameOver247Bytes_Nak()
+    public void Receiver_FrameOverStandard247Bytes_WithGoodChecksum_Accepted()
     {
         var r = Started();
-        var tooLong = Frame(1, "R|1|" + new string('x', 237) + "\r"); // 242 text chars → 249 bytes
-        tooLong.Length.Should().BeGreaterThan(AstmReceiver.MaxFrameBytes);
+        var longFrame = Frame(1, "R|1|" + new string('x', 400) + "\r");
+        longFrame.Length.Should().BeGreaterThan(AstmReceiver.StandardFrameBytes);
 
-        r.OnBytes(tooLong, T0).Should().Equal(Nak);
+        r.OnBytes(longFrame, T0).Should().Equal(Ack);
+        r.TakeLastRefusal().Should().BeNull();
+    }
 
-        var maxSize = Frame(1, "R|1|" + new string('x', 235) + "\r"); // 240 text chars → 247 bytes
-        maxSize.Length.Should().Be(AstmReceiver.MaxFrameBytes);
-        r.OnBytes(maxSize, T0).Should().Equal(Ack);
+    [Fact]
+    public void Receiver_FrameWithoutEndPastTheCap_NakWithReason()
+    {
+        var r = Started();
+        var runaway = new byte[AstmReceiver.MaxFrameBytes + 10];
+        Array.Fill(runaway, (byte)'x');
+        runaway[0] = AstmControl.STX;
+        runaway[1] = (byte)'1';
+
+        r.OnBytes(runaway, T0).Should().Equal(Nak);
+        r.TakeLastRefusal().Should().Be($"frame longer than {AstmReceiver.MaxFrameBytes} bytes without an end");
+    }
+
+    /// <summary>
+    /// The first message from a real Sysmex XN-550 (2026-12-02, patient anonymised): its order record
+    /// is one 319-byte frame. Version 1.0.1 refused that frame as over 247 bytes and the analyzer gave up.
+    /// </summary>
+    [Fact]
+    public void Receiver_RealXn550Message_WithOversizedOrderFrame_MessageReady()
+    {
+        var records = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "xn550-cbc-full-order.astm"), Encoding.Latin1)
+            .TrimEnd('\r').Split('\r');
+        var r = Started();
+
+        Frame(4, records[3] + "\r").Length.Should().Be(319);
+        for (var i = 0; i < records.Length - 1; i++)
+        {
+            r.OnBytes(Frame((i + 1) % 8, records[i] + "\r"), T0).Should().Equal(Ack);
+        }
+
+        r.OnBytes(Frame(records.Length % 8, records[^1] + "\r"), T0)
+            .Should().Equal(new ReceiverAction.MessageReady(string.Join("\r", records)));
+    }
+
+    [Fact]
+    public void Receiver_BadChecksum_ReasonNamesBothChecksums()
+    {
+        var r = Started();
+        r.OnBytes(Frame(1, "H|\\^&\r", checksumOverride: "00"), T0).Should().Equal(Nak);
+
+        r.TakeLastRefusal().Should().MatchRegex(@"^checksum 00 received, [0-9A-F]{2} calculated \(\d+ bytes\)$");
+        r.TakeLastRefusal().Should().BeNull("a reason is reported once");
+    }
+
+    [Fact]
+    public void Receiver_WrongFrameNumber_ReasonNamesExpectedNumber()
+    {
+        var r = Started();
+        r.OnBytes(Frame(3, "H|\\^&\r"), T0).Should().Equal(Nak);
+
+        r.TakeLastRefusal().Should().Be("frame number 3, expected 1");
     }
 
     [Fact]
@@ -461,5 +512,34 @@ public class AstmReceiverTests
         // Next session works normally.
         r.OnBytes(Bytes(AstmControl.ENQ), T0).Should().Equal(Ack);
         r.OnBytes(Frame(1, "H|\\^&\r"), T0).Should().Equal(Ack);
+    }
+
+    [Fact]
+    public void Receiver_NonAstmTextWhileIdle_DetectedOnceAndNothingSent()
+    {
+        var r = NewReceiver();
+        // Sysmex "XN-L series Sysmex Standard": STX-framed text, never an ENQ.
+        var text = Encoding.ASCII.GetBytes("D1U" + new string('7', 80));
+
+        r.OnBytes(new[] { AstmControl.STX }.Concat(text).Append(AstmControl.ETX).ToArray(), T0).Should().BeEmpty();
+
+        r.State.Should().Be(ReceiverState.Idle);
+        r.TakeNonAstmDetected().Should().BeTrue();
+        r.TakeNonAstmDetected().Should().BeFalse("reported once per connection");
+        r.OnBytes(text, T0).Should().BeEmpty();
+        r.TakeNonAstmDetected().Should().BeFalse("still once per connection");
+    }
+
+    [Fact]
+    public void Receiver_ShortNoiseOrNormalAstm_NotReportedAsNonAstm()
+    {
+        var r = NewReceiver();
+        r.OnBytes(Encoding.ASCII.GetBytes(new string('x', AstmReceiver.NonAstmThresholdBytes - 1)), T0).Should().BeEmpty();
+        r.OnBytes(Bytes(AstmControl.ENQ), T0).Should().Equal(Ack); // an ENQ starts the count over
+        r.OnBytes(Frame(1, "H|x", last: false), T0).Should().Equal(Ack);
+        r.OnBytes(Bytes(AstmControl.EOT), T0);
+        r.OnBytes(Encoding.ASCII.GetBytes(new string('x', AstmReceiver.NonAstmThresholdBytes - 1)), T0).Should().BeEmpty();
+
+        r.TakeNonAstmDetected().Should().BeFalse();
     }
 }

@@ -46,9 +46,26 @@ public sealed record MachineConfig(
     public bool DoNotRunWithoutOrder => string.Equals(NoOrderAction, DoNotRunAction, StringComparison.OrdinalIgnoreCase);
 }
 
-public sealed record HeartbeatRequest(string ConnectorVersion, int QueueLength, string? LastError, List<MachineHeartbeat> Machines);
+/// <summary>
+/// <see cref="LocalIPs"/>: this PC's LAN IPv4 addresses (up, non-loopback), the one on an analyzer's
+/// subnet first, so HMS can tell the user what to type as the analyzer's Host IP. Optional — an older
+/// HMS ignores it.
+/// </summary>
+public sealed record HeartbeatRequest(string ConnectorVersion, int QueueLength, string? LastError, List<MachineHeartbeat> Machines, List<string>? LocalIPs = null);
 
-public sealed record MachineHeartbeat(Guid LabReportMachineID, bool IsConnected, DateTime? LastMessageAt);
+/// <summary>
+/// One machine's link state. <see cref="RefusedPeerIP"/>/<see cref="RefusedAt"/> (local time, like
+/// <see cref="LastMessageAt"/>): the last address the LAN listener refused, so HMS can offer it as the
+/// analyzer's IP. <see cref="LastProblem"/>: a setup problem seen on the link (e.g. the analyzer sends
+/// a non-ASTM format), no patient data. Optional — an older HMS ignores them.
+/// </summary>
+public sealed record MachineHeartbeat(
+    Guid LabReportMachineID,
+    bool IsConnected,
+    DateTime? LastMessageAt,
+    string? RefusedPeerIP = null,
+    DateTime? RefusedAt = null,
+    string? LastProblem = null);
 
 public sealed record HeartbeatResult(string Status, string ConfigVersion, string? MinimumConnectorVersion);
 

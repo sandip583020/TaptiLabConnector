@@ -80,7 +80,7 @@ public static class PairOutcomeText
         ArgumentNullException.ThrowIfNull(result);
         return result.Kind switch
         {
-            CloudCallKind.Ok when result.Data is { } data => $"Paired as {data.ConnectorName}. Ask the HMS admin to approve this connector.",
+            CloudCallKind.Ok when result.Data is { } data => $"Paired as {data.ConnectorName}. Ask the HMS admin to approve it in Lab Machine Connector; the Status tab shows when it is connected.",
             CloudCallKind.Network => $"Cannot reach {serverAddress}. Check the internet connection and the server address.",
             CloudCallKind.BadRequest => result.Message ?? "HMS did not accept the pairing code. Create a new code in HMS and try again.",
             _ => result.Message ?? $"Pairing failed ({result.Kind}). Try again in a minute.",

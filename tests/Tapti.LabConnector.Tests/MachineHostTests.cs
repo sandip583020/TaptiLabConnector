@@ -67,6 +67,31 @@ public sealed class MachineHostTests : IDisposable
     }
 
     [Fact]
+    public async Task MachineHost_RefusedPeer_RecordedOnMachineState()
+    {
+        var transports = new FakeTransportFactory();
+        using var host = NewHost(new ConnectorSettings(), transports);
+        await host.StartAsync(CancellationToken.None);
+        try
+        {
+            var id = Guid.NewGuid();
+            _config.Update(Config(Lan(id, "XN-550", 5000)));
+            await NetTestHelpers.WaitUntilAsync(() => _registry.All.Count == 1, "the machine starts");
+
+            var before = DateTime.Now;
+            transports.Created.Single().Refuse("192.168.0.128");
+
+            var status = _registry.Snapshot(DateTime.Now).Single();
+            status.RefusedPeerIP.Should().Be("192.168.0.128");
+            status.RefusedAt.Should().NotBeNull().And.BeOnOrAfter(before.AddSeconds(-1));
+        }
+        finally
+        {
+            await host.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task MachineHost_ConfigChange_RestartsOnlyChangedMachine()
     {
         var transports = new FakeTransportFactory();
@@ -233,7 +258,7 @@ public sealed class MachineHostTests : IDisposable
             _config.Update(Config(open, Lan(Guid.NewGuid(), "XN-550", 5001)));
             await NetTestHelpers.WaitUntilAsync(() => transports.Created.Count == 1, "the machine with an allowed IP starts");
             await NetTestHelpers.WaitUntilAsync(
-                () => _logger.Messages(LogLevel.Error).Any(m => m.Contains("Enter the analyzer PC's IP address for XP-100 in HMS")),
+                () => _logger.Messages(LogLevel.Error).Any(m => m.Contains("Enter the analyzer's IP address for XP-100 in HMS")),
                 "the open machine is refused with an actionable message");
             transports.Created.Single().Settings.ListenPort.Should().Be(5001);
         }
@@ -256,6 +281,9 @@ public sealed class MachineHostTests : IDisposable
             await NetTestHelpers.WaitUntilAsync(
                 () => _logger.Messages(LogLevel.Error).Any(m => m.Contains("XN-550 copy") && m.Contains("more than once")),
                 "the duplicate is reported");
+            // The error is logged before the first machine starts: wait for its transport, then check no second one.
+            await NetTestHelpers.WaitUntilAsync(() => !transports.Created.IsEmpty, "the first machine starts");
+            await NetTestHelpers.WaitUntilAsync(() => _registry.All.Count == 1, "the first machine is registered");
             transports.Created.Should().ContainSingle();
 
             // The host is still alive and follows the next configuration.
@@ -299,5 +327,9 @@ public sealed class MachineHostTests : IDisposable
         }
 
         public string Describe() => $"fake {Settings.ListenPort}";
+
+        public event Action<string>? PeerRefused;
+
+        public void Refuse(string peer) => PeerRefused?.Invoke(peer);
     }
 }

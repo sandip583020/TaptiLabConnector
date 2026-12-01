@@ -60,7 +60,7 @@ public sealed class CaptureMachineRowsAllowedIpTests
         var rows = new List<CaptureMachineRow> { new() { Name = "XN-550", ConnectionType = "Lan", ListenPort = "5000" } };
 
         CaptureMachineRows.Validate(rows).Should().ContainSingle()
-            .Which.Should().Be("XN-550: enter the analyzer PC's IP address — without it any computer on the network could send results");
+            .Which.Should().Be("XN-550: enter the analyzer's IP address — without it any computer on the network could send results");
     }
 }
 

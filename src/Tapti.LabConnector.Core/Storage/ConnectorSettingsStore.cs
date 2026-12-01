@@ -184,7 +184,7 @@ public sealed partial class ConnectorSettingsStore
                 }
                 if (string.IsNullOrWhiteSpace(machine.AllowedPeerIP))
                 {
-                    return $"{label} enter the analyzer PC's IP address — without it any computer on the network could send results.";
+                    return $"{label} enter the analyzer's IP address — without it any computer on the network could send results.";
                 }
                 if (!(IPAddress.TryParse(machine.AllowedPeerIP, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork
                          && machine.AllowedPeerIP.Count(c => c == '.') == 3))

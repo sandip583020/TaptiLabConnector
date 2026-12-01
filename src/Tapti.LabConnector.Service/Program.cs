@@ -95,9 +95,12 @@ try
         settings.HospitalCode ?? "(not set)",
         settings.LabConnectorID?.ToString("D") ?? "(not paired)");
 
+    // Resolved before RunAsync: RunAsync disposes the host, and the service provider with it.
+    var hostedServices = host.Services.GetServices<IHostedService>().ToList();
+
     await host.RunAsync();
 
-    var exitCode = HostExit.CodeFor(host.Services.GetServices<IHostedService>());
+    var exitCode = HostExit.CodeFor(hostedServices);
     if (exitCode != 0)
     {
         Log.Error("Tapti Lab Connector stopped because a background task failed; Windows will restart the service");

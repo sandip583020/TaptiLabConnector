@@ -82,7 +82,7 @@ internal sealed class ConnectionTab : UserControl
         grid.Controls.Add(_code, 1, 4);
         grid.Controls.Add(_codeError, 1, 5);
         var hint = Ui.Message(Ui.MutedColor);
-        hint.Text = "Copy the three values from HMS → Lab Machine Integration → Add connector. The pairing code is valid for 15 minutes.";
+        hint.Text = "Copy the three values from HMS → Lab Machine Connector → Add connector. The pairing code is valid for 15 minutes.";
         grid.Controls.Add(hint, 1, 6);
         grid.Controls.Add(_pair, 1, 7);
         _pairGroup.Controls.Add(grid);

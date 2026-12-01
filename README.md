@@ -20,7 +20,7 @@ Nothing needs to be opened on the hospital's internet firewall.
 
 ## Install
 
-1. Run `TaptiLabConnector-Setup-<version>.msi` (HMS → Lab Machine Integration → **Download
+1. Run `TaptiLabConnector-Setup-<version>.msi` (HMS → Lab Machine Connector → **Download
    connector**). Windows asks for administrator approval.
 2. The installer adds:
    - the **Tapti Lab Connector** Windows service (starts automatically, runs as the restricted
@@ -33,7 +33,7 @@ Nothing needs to be opened on the hospital's internet firewall.
 
 ## Pair with HMS
 
-1. In HMS open **Lab Machine Integration** and click **Add connector**. HMS shows three values:
+1. In HMS open **Lab Machine Connector** and click **Add connector**. HMS shows three values:
    **Server address**, **Hospital code** and **Pairing code** (valid for 15 minutes).
 2. On the lab PC open **Tapti Lab Connector Settings** → **Connection**, enter the three values and
    click **Pair**. The connector shows "Paired as … Ask the HMS admin to approve this connector."
@@ -118,7 +118,7 @@ machine on this PC to check the whole path.
 |---|---|
 | Status says "Service is not running" | Click **Start service** on the Status tab. If it stops again, read the Connector log on the Live log tab. |
 | "Cannot reach …" | Check the internet connection and that `https://<server address>` opens in a browser on this PC. Results are kept and sent later. |
-| "Waiting for approval in HMS" | Ask the HMS administrator to approve the connector in Lab Machine Integration. |
+| "Waiting for approval in HMS" | Ask the HMS administrator to approve the connector in Lab Machine Connector. |
 | "Revoked in HMS — pair again" | The connector was revoked in HMS. Create a new pairing code in HMS and use **Re-pair**. Queued results stay on this PC. |
 | Machine shows "Not connected" | Check the analyzer's host IP and port, that both are on the same network, and that the analyzer's IP in HMS matches the analyzer. The log shows "Refused connection from …" when another IP tries to connect. |
 | Serial machine shows "Port open, waiting for analyzer" | The COM port works but the analyzer has sent nothing yet: check the cable and the baud rate / parity on both sides. |

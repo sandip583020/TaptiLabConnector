@@ -53,6 +53,9 @@ public sealed class TcpServerTransport : ITransport
     /// <summary>Completes with the bound port once the listener is accepting connections.</summary>
     public Task<int> Listening => _listening.Task;
 
+    /// <inheritdoc />
+    public event Action<string>? PeerRefused;
+
     /// <summary>Pause after the n-th accept failure in a row: 1, 2, 4, 8, then 10 seconds.</summary>
     public static TimeSpan AcceptRetryDelay(int consecutiveFailures) =>
         TimeSpan.FromSeconds(Math.Min(10, Math.Pow(2, Math.Max(0, consecutiveFailures - 1))));
@@ -156,6 +159,8 @@ public sealed class TcpServerTransport : ITransport
                     if (_allowedPeer is not null && !remote.Equals(_allowedPeer))
                     {
                         WarnRefused(remote, boundPort);
+                        // Every refusal (the log warning above is throttled): HMS offers this IP as the analyzer's.
+                        PeerRefused?.Invoke(remote.ToString());
                         client.Dispose();
                         continue;
                     }

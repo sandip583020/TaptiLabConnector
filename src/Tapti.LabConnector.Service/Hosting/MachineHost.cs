@@ -118,6 +118,7 @@ public sealed class MachineHost : BackgroundService
         var machineLogger = _loggers.CreateLogger("Tapti.LabConnector.Machine");
         var transport = _transports.Create(definition.Transport, machineLogger);
         var state = new MachineRuntimeState(definition.Id, definition.Name, transport.Describe());
+        transport.PeerRefused += peer => state.RecordRefusedPeer(peer, _time.GetLocalNow().DateTime);
         IMessageSink sink = definition.IsCapture ? new CaptureSink(_paths, definition.Name) : _outboxSink;
         Func<Stream, string, CancellationToken, Task> session;
         if (definition.Framing == Hl7MllpFraming)
@@ -261,8 +262,8 @@ public sealed class MachineHost : BackgroundService
             if (string.IsNullOrWhiteSpace(t.AllowedPeerIP))
             {
                 return definition.IsCapture
-                    ? $"{name} is not started: enter the analyzer PC's IP address on the Connection tab — without it any computer on the network could send results"
-                    : $"{name} is not started: Enter the analyzer PC's IP address for {name} in HMS — without it any computer on the network could send results";
+                    ? $"{name} is not started: enter the analyzer's IP address on the Connection tab — without it any computer on the network could send results"
+                    : $"{name} is not started: Enter the analyzer's IP address for {name} in HMS — without it any computer on the network could send results";
             }
             if (!System.Net.IPAddress.TryParse(t.AllowedPeerIP.Trim(), out _))
             {

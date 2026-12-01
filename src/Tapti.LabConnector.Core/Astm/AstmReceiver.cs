@@ -36,8 +36,17 @@ public enum ReceiverState
 /// </remarks>
 public sealed class AstmReceiver
 {
-    /// <summary>STX + FN + 240 text characters + ETB/ETX + 2 checksum characters + CR + LF.</summary>
-    public const int MaxFrameBytes = 247;
+    /// <summary>
+    /// The ASTM E1381 frame size: STX + FN + 240 text characters + ETB/ETX + 2 checksum characters + CR + LF.
+    /// </summary>
+    public const int StandardFrameBytes = 247;
+
+    /// <summary>
+    /// The largest frame accepted. Analyzers exceed <see cref="StandardFrameBytes"/> in practice
+    /// (the Sysmex XN-L sends its whole order record, 319 bytes, in one frame), so a longer frame is
+    /// accepted when its checksum is right; this cap only stops a runaway frame without CR LF.
+    /// </summary>
+    public const int MaxFrameBytes = 64 * 1024;
 
     /// <summary>256 KiB, the HMS limit for one rawText.</summary>
     public const int DefaultMaxMessageBytes = 262_144;
@@ -47,6 +56,13 @@ public sealed class AstmReceiver
     public const string IncompleteTransferReason = "Transfer incomplete — the analyzer will resend";
     public const string UnfinishedRecordReason = "Transfer ended in the middle of a record; the incomplete message was discarded";
 
+    /// <summary>
+    /// Printable bytes received while idle (no ENQ since) after which the analyzer is judged to be
+    /// sending a non-ASTM format (e.g. Sysmex "XN-L series Sysmex Standard"). Line noise never gets
+    /// this far; a real result in another format always does.
+    /// </summary>
+    public const int NonAstmThresholdBytes = 64;
+
     private const int MinFrameLength = 7; // STX FN ETX C1 C2 CR LF
     private const int MaxBufferedBytesWhilePending = 64 * 1024;
     private static readonly Encoding TextEncoding = Encoding.Latin1;
@@ -54,7 +70,7 @@ public sealed class AstmReceiver
     private readonly TimeSpan _frameTimeout;
     private readonly int _maxMessageBytes;
 
-    private readonly List<byte> _frame = new(MaxFrameBytes);
+    private readonly List<byte> _frame = new(StandardFrameBytes);
     private readonly Queue<(byte[] Data, DateTime Now)> _buffered = new();
     private int _bufferedBytes;
 
@@ -70,6 +86,10 @@ public sealed class AstmReceiver
     private DateTime _timerStart;
 
     private PendingStore? _pending;
+    private string? _lastRefusal;
+    private int _idlePrintableBytes; // printable bytes received while idle since the last ENQ
+    private bool _nonAstmDetected;
+    private bool _nonAstmReported;
 
     public AstmReceiver(TimeSpan frameTimeout, int maxMessageBytes = DefaultMaxMessageBytes)
     {
@@ -89,6 +109,32 @@ public sealed class AstmReceiver
 
     /// <summary>True between a MessageReady/MessageCompleted and the matching Confirm/RejectStored.</summary>
     public bool IsAwaitingStore => _pending is not null;
+
+    /// <summary>
+    /// True once per receiver (one connection) when <see cref="NonAstmThresholdBytes"/> printable
+    /// bytes arrived while idle without an ENQ: the analyzer talks, but not ASTM E1381. Later calls
+    /// return false. The bytes themselves are never kept (they may hold patient data).
+    /// </summary>
+    public bool TakeNonAstmDetected()
+    {
+        if (!_nonAstmDetected || _nonAstmReported)
+        {
+            return false;
+        }
+        _nonAstmReported = true;
+        return true;
+    }
+
+    /// <summary>
+    /// Why the last NAK was sent (checksum, frame number, size), for the session's log; null once
+    /// read or when the NAK was already reported (an oversized message). Holds no record text.
+    /// </summary>
+    public string? TakeLastRefusal()
+    {
+        var reason = _lastRefusal;
+        _lastRefusal = null;
+        return reason;
+    }
 
     public IReadOnlyList<ReceiverAction> OnBytes(ReadOnlySpan<byte> data, DateTime now)
     {
@@ -189,10 +235,15 @@ public sealed class AstmReceiver
         {
             if (b == AstmControl.ENQ)
             {
+                _idlePrintableBytes = 0;
                 StartSession(now);
                 actions.Add(new ReceiverAction.SendByte(AstmControl.ACK));
             }
-            return; // anything else in Idle is line noise
+            else if (b is >= 0x20 and < 0x7F && !_nonAstmDetected && ++_idlePrintableBytes >= NonAstmThresholdBytes)
+            {
+                _nonAstmDetected = true;
+            }
+            return; // anything else in Idle is line noise, or a non-ASTM format (TakeNonAstmDetected)
         }
 
         if (!_inFrame)
@@ -226,7 +277,7 @@ public sealed class AstmReceiver
         {
             _inFrame = false;
             _frame.Clear();
-            Nak(actions);
+            Nak(actions, $"frame longer than {MaxFrameBytes} bytes without an end");
         }
     }
 
@@ -293,9 +344,15 @@ public sealed class AstmReceiver
         var frame = _frame.ToArray();
         _frame.Clear();
 
-        if (_overflowed || !TryParseFrame(frame, out var frameNumber, out var isFinal, out var text))
+        if (_overflowed)
         {
-            Nak(actions);
+            Nak(actions, reason: null); // the oversized message was reported when the limit was crossed
+            return;
+        }
+
+        if (!TryParseFrame(frame, out var frameNumber, out var isFinal, out var text, out var invalid))
+        {
+            Nak(actions, $"{invalid} ({frame.Length} bytes)");
             return;
         }
 
@@ -308,7 +365,7 @@ public sealed class AstmReceiver
             }
             else
             {
-                Nak(actions);
+                Nak(actions, $"frame number {frameNumber}, expected {_expectedFrameNumber}");
             }
             return;
         }
@@ -360,7 +417,7 @@ public sealed class AstmReceiver
             _partial = string.Empty;
             _recordBytes = 0;
             actions.Add(new ReceiverAction.Aborted($"Message larger than {_maxMessageBytes} bytes; discarded"));
-            Nak(actions);
+            Nak(actions, reason: null);
             return;
         }
 
@@ -398,16 +455,18 @@ public sealed class AstmReceiver
     private static bool IsHexDigit(byte b) =>
         b is >= (byte)'0' and <= (byte)'9' or >= (byte)'A' and <= (byte)'F' or >= (byte)'a' and <= (byte)'f';
 
-    private static bool TryParseFrame(byte[] frame, out int frameNumber, out bool isFinal, out string text)
+    private static bool TryParseFrame(byte[] frame, out int frameNumber, out bool isFinal, out string text, out string invalid)
     {
         frameNumber = 0;
         isFinal = false;
         text = string.Empty;
+        invalid = string.Empty;
 
         var n = frame.Length;
         var fnChar = frame[1];
         if (fnChar < (byte)'0' || fnChar > (byte)'7')
         {
+            invalid = $"frame number byte 0x{fnChar:X2} is not 0-7";
             return false;
         }
 
@@ -415,6 +474,7 @@ public sealed class AstmReceiver
         var received = TextEncoding.GetString(frame, n - 4, 2);
         if (!string.Equals(expected, received, StringComparison.OrdinalIgnoreCase))
         {
+            invalid = $"checksum {received} received, {expected} calculated";
             return false;
         }
 
@@ -474,9 +534,10 @@ public sealed class AstmReceiver
         }
     }
 
-    private void Nak(List<ReceiverAction> actions)
+    private void Nak(List<ReceiverAction> actions, string? reason)
     {
         _transferHadNak = true;
+        _lastRefusal = reason;
         actions.Add(new ReceiverAction.SendByte(AstmControl.NAK));
     }
 

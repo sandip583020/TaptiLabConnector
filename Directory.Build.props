@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <LangVersion>latest</LangVersion>
-    <Version>1.0.1</Version>
+    <Version>1.0.4</Version>
     <Company>Tapti Technology</Company>
     <Product>Tapti Lab Connector</Product>
     <Copyright>Copyright (c) Tapti Technology</Copyright>
